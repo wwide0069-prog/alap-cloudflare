@@ -19,6 +19,6 @@ run_worker_first = ["/api/*"]
 # stays commented out, so putting the real ID here is the safe way.
 # Without the binding the app still runs, but member/message data
 # lives only in memory and is lost on restart.
-# [[kv_namespaces]]
-# binding = "DB"
-# id = "PASTE_KV_NAMESPACE_ID_HERE"
+[[kv_namespaces]]
+binding = "DB"
+id = "055d3cd74d0d44f0ac2d718882ccd1a6"
