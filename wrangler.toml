@@ -1,0 +1,24 @@
+name = "alap"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+# Static Bengali UI from public/, API handled by the Worker first
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Persistent storage (free tier, no card).
+# IMPORTANT: create a KV namespace in the Cloudflare dashboard
+# (Storage & Databases > KV > Create namespace, name: alap-db),
+# then replace the placeholder id below with that namespace's real ID
+# and uncomment the three lines. OR bind it in the dashboard under
+# Workers & Pages > alap > Settings > Bindings with variable name DB.
+# NOTE: a Git redeploy removes a dashboard-only binding if this block
+# stays commented out, so putting the real ID here is the safe way.
+# Without the binding the app still runs, but member/message data
+# lives only in memory and is lost on restart.
+# [[kv_namespaces]]
+# binding = "DB"
+# id = "PASTE_KV_NAMESPACE_ID_HERE"

@@ -1,0 +1,1 @@
+{"description":"আলাপ — WhatsApp-এর আদলে বাংলা চ্যাট অ্যাপ (Cloudflare Workers, ফ্রি, কার্ড ছাড়া)","devDependencies":{"wrangler":"^4.0.0"},"main":"src/index.js","name":"alap-cloudflare","scripts":{"deploy":"wrangler deploy","dev":"wrangler dev"},"type":"module","version":"1.0.0"}
