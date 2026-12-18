@@ -4,7 +4,7 @@
 const OWNER_SETUP = { salt: '3e5e0dfb6c3f7e90df4c206bd3d958d9', hash: 'c6ea3924e3057a5ecd66b968a54a71940f491513ffbeb8d973cd16704456f6b4bc59effa921f6f0e24b51f20dba7ab61d1571f005420252565e387efdb5ba24d' };
 
 let memoryDb = null;
-const emptyDb = () => ({ members: [], messages: [], groups: [], statuses: [], calls: [], owner: null, sessions: {}, pendingAuth: {} });
+const emptyDb = () => ({ members: [], messages: [], groups: [], statuses: [], calls: [], owner: null, sessions: {}, pendingAuth: {}, qrSessions: {} });
 
 async function loadDb(env) {
   if (env && env.DB) {
@@ -136,6 +136,55 @@ async function handleApi(request, env, url) {
     if ((p === '/api/signup' || p === '/api/login') && request.method === 'POST') {
       return json(400, { error: 'আগে মোবাইল নম্বর দিন, স্ক্রিনে কোড দেখাবে — সেই কোড বসিয়ে ঢুকুন।' });
     }
+
+    // --- QR scan login (WhatsApp Web style) ---
+    // Web shows a QR + short manual code; a logged-in member scans/enters it
+    // on their phone to approve. Sessions expire in 2 minutes, one-time use.
+    const QR_TTL_MS = 2 * 60 * 1000;
+    const cleanQr = () => { const now = Date.now(); db.qrSessions = db.qrSessions || {};
+      for (const k of Object.keys(db.qrSessions)) if (db.qrSessions[k].expiresAt <= now) delete db.qrSessions[k]; };
+    if (p === '/api/qr/start' && request.method === 'POST') {
+      cleanQr();
+      const qrId = token();
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const rb = new Uint8Array(8); crypto.getRandomValues(rb);
+      const code = [...rb].map(x => alphabet[x % alphabet.length]).join('');
+      const pollToken = token();
+      db.qrSessions[qrId] = { codeHash: await codeHash(qrId, code), pollHash: await codeHash(qrId, pollToken),
+        status: 'pending', memberId: null, createdAt: Date.now(), expiresAt: Date.now() + QR_TTL_MS };
+      await save();
+      return json(200, { qrId, code, pollToken, qrText: 'ALAP-QR:' + qrId + ':' + code, expiresInSeconds: QR_TTL_MS / 1000 });
+    }
+    if (p === '/api/qr/poll' && request.method === 'POST') {
+      cleanQr();
+      const sess = b.qrId ? (db.qrSessions || {})[b.qrId] : null;
+      if (!sess) { await save(); return json(400, { error: 'QR কোডের মেয়াদ শেষ। নতুন QR নিন।', expired: true }); }
+      if (!timingEq(await codeHash(b.qrId, b.pollToken || ''), sess.pollHash)) return json(401, { error: 'ভুল অনুরোধ।' });
+      if (sess.status !== 'approved') { await save(); return json(200, { status: 'pending' }); }
+      const m = db.members.find(x => x.id === sess.memberId);
+      delete db.qrSessions[b.qrId]; // one-time use
+      if (!m || m.blocked) { await save(); return json(403, { error: 'অ্যাকাউন্ট পাওয়া যায়নি বা বন্ধ আছে।' }); }
+      const t = token(); db.sessions[t] = { role: 'member', id: m.id }; await save();
+      return json(200, { status: 'approved', token: t, member: publicMember(m) });
+    }
+    if (p === '/api/qr/approve' && request.method === 'POST') {
+      if (!member) return json(401, { error: 'আগে মোবাইলে লগইন করুন, তারপর QR স্ক্যান করুন।' });
+      if (member.blocked) return json(403, { error: 'আপনার অ্যাকাউন্ট বন্ধ করা হয়েছে।' });
+      cleanQr();
+      let qrId = b.qrId || null, code = String(b.code || '').trim().toUpperCase().replace(/[\s-]/g, '');
+      const text = String(b.qrText || '').trim();
+      if (text.startsWith('ALAP-QR:')) { const parts = text.split(':'); qrId = parts[1] || null; code = (parts[2] || '').toUpperCase(); }
+      let foundId = null;
+      if (qrId && db.qrSessions[qrId] && timingEq(await codeHash(qrId, code), db.qrSessions[qrId].codeHash)) foundId = qrId;
+      else if (code) { for (const k of Object.keys(db.qrSessions)) {
+        if (timingEq(await codeHash(k, code), db.qrSessions[k].codeHash)) { foundId = k; break; } } }
+      if (!foundId) { await save(); return json(400, { error: 'QR কোড ভুল বা মেয়াদ শেষ। ওয়েবসাইটে নতুন QR নিন।' }); }
+      const sess = db.qrSessions[foundId];
+      if (sess.status === 'approved') { await save(); return json(400, { error: 'এই QR কোড আগেই ব্যবহার হয়েছে।' }); }
+      sess.status = 'approved'; sess.memberId = member.id; await save();
+      return json(200, { ok: true, message: 'ওয়েবসাইটে লগইন অনুমোদন দেওয়া হয়েছে।' });
+    }
+
     if (p === '/api/logout' && request.method === 'POST') { delete db.sessions[authToken]; await save(); return json(200, { ok: true }); }
     if (p === '/api/me') {
       if (isOwner) return json(200, { role: 'owner' });
