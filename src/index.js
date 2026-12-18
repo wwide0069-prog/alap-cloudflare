@@ -4,7 +4,7 @@
 const OWNER_SETUP = { salt: '3e5e0dfb6c3f7e90df4c206bd3d958d9', hash: 'c6ea3924e3057a5ecd66b968a54a71940f491513ffbeb8d973cd16704456f6b4bc59effa921f6f0e24b51f20dba7ab61d1571f005420252565e387efdb5ba24d' };
 
 let memoryDb = null;
-const emptyDb = () => ({ members: [], messages: [], groups: [], statuses: [], calls: [], owner: null, sessions: {} });
+const emptyDb = () => ({ members: [], messages: [], groups: [], statuses: [], calls: [], owner: null, sessions: {}, pendingAuth: {} });
 
 async function loadDb(env) {
   if (env && env.DB) {
@@ -39,6 +39,46 @@ async function checkSetupCode(code) {
   return timingEq(await pbkdf2(String(code || '').trim().toUpperCase(), OWNER_SETUP.salt), OWNER_SETUP.hash);
 }
 
+// --- on-screen verification code (shown in the UI, typed back by the user) ---
+// The owner asked for a WhatsApp-style code step without SMS: the server
+// generates a 6-digit code, the UI shows it clearly on screen
+// ("এই কোডটি বসান: 123456"), and the user types it to enter.
+// Only a SHA-256 hash of the code is stored, with a 5-minute expiry and
+// a maximum of 5 attempts.
+const CODE_TTL_MS = 5 * 60 * 1000;
+const CODE_MAX_ATTEMPTS = 5;
+function newCode() {
+  const a = new Uint32Array(1); crypto.getRandomValues(a);
+  return String(a[0] % 1000000).padStart(6, '0');
+}
+async function codeHash(challengeId, code) {
+  const bits = await crypto.subtle.digest('SHA-256', enc.encode(challengeId + ':' + String(code || '').trim()));
+  return hex(bits);
+}
+async function makeChallenge(db, data) {
+  const now = Date.now();
+  // drop expired challenges so pendingAuth does not grow forever
+  for (const k of Object.keys(db.pendingAuth)) if (db.pendingAuth[k].expiresAt <= now) delete db.pendingAuth[k];
+  const challengeId = token();
+  const code = newCode();
+  db.pendingAuth[challengeId] = { ...data, codeHash: await codeHash(challengeId, code), attempts: 0, expiresAt: now + CODE_TTL_MS, createdAt: now };
+  return { challengeId, code, expiresInSeconds: CODE_TTL_MS / 1000 };
+}
+// Returns { pending } on success, or { error, status } on failure.
+// Consumes/deletes the challenge on success, expiry, or too many attempts.
+async function verifyChallenge(db, challengeId, code, type) {
+  const pending = challengeId ? db.pendingAuth[challengeId] : null;
+  if (!pending || pending.type !== type) return { status: 400, error: 'কোডের মেয়াদ শেষ বা কোড পাওয়া যায়নি। আবার শুরু করুন।' };
+  if (pending.expiresAt <= Date.now()) { delete db.pendingAuth[challengeId]; return { status: 400, error: 'কোডের মেয়াদ শেষ হয়ে গেছে। নতুন কোড নিন।' }; }
+  if (!timingEq(await codeHash(challengeId, code), pending.codeHash)) {
+    pending.attempts += 1;
+    if (pending.attempts >= CODE_MAX_ATTEMPTS) { delete db.pendingAuth[challengeId]; return { status: 429, error: 'অনেকবার ভুল কোড দেওয়া হয়েছে। আবার শুরু করে নতুন কোড নিন।' }; }
+    return { status: 401, error: 'কোড ভুল। স্ক্রিনে দেখানো কোডটি ঠিকমতো বসান।' };
+  }
+  delete db.pendingAuth[challengeId];
+  return { pending };
+}
+
 function json(code, obj) { return new Response(JSON.stringify(obj), { status: code, headers: { 'Content-Type': 'application/json; charset=utf-8' } }); }
 function publicMember(m) { return { id: m.id, name: m.name, identifier: m.identifier, blocked: !!m.blocked, createdAt: m.createdAt }; }
 
@@ -55,22 +95,46 @@ async function handleApi(request, env, url) {
   const nameOf = (mid) => (db.members.find(m => m.id === mid) || {}).name || 'মেম্বার';
 
   try {
-    // --- member auth ---
-    if (p === '/api/signup' && request.method === 'POST') {
+    // --- member auth: mobile number -> on-screen code shown -> type code -> enter ---
+    // Step 1 (signup): validate + show a code. Step 2: type the code to create the account.
+    if (p === '/api/signup/start' && request.method === 'POST') {
       const { name, identifier, password } = b;
       if (!name || !identifier || !password || password.length < 6) return json(400, { error: 'নাম, মোবাইল/ইমেইল আর কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড লাগবে।' });
       if (db.members.some(m => m.identifier.toLowerCase() === String(identifier).toLowerCase())) return json(400, { error: 'এই মোবাইল/ইমেইল দিয়ে আগেই অ্যাকাউন্ট আছে। লগইন করুন।' });
-      const m = { id: id(), name: String(name).slice(0, 60), identifier: String(identifier).slice(0, 80), pw: await newPw(password), blocked: false, createdAt: Date.now() };
+      const ch = await makeChallenge(db, { type: 'signup', name: String(name).slice(0, 60), identifier: String(identifier).slice(0, 80), pw: await newPw(password) });
+      await save();
+      return json(200, ch);
+    }
+    if (p === '/api/signup/verify' && request.method === 'POST') {
+      const v = await verifyChallenge(db, b.challengeId, b.code, 'signup');
+      if (v.error) { await save(); return json(v.status, { error: v.error }); }
+      if (db.members.some(m => m.identifier.toLowerCase() === v.pending.identifier.toLowerCase())) { await save(); return json(400, { error: 'এই মোবাইল/ইমেইল দিয়ে আগেই অ্যাকাউন্ট আছে। লগইন করুন।' }); }
+      const m = { id: id(), name: v.pending.name, identifier: v.pending.identifier, pw: v.pending.pw, blocked: false, createdAt: Date.now() };
       db.members.push(m);
       const t = token(); db.sessions[t] = { role: 'member', id: m.id }; await save();
       return json(200, { token: t, member: publicMember(m) });
     }
-    if (p === '/api/login' && request.method === 'POST') {
+    // Step 1 (login): check mobile + password, then show a code. Step 2: type the code to enter.
+    if (p === '/api/login/start' && request.method === 'POST') {
       const m = db.members.find(x => x.identifier.toLowerCase() === String(b.identifier || '').toLowerCase());
       if (!m || !(await checkPw(b.password || '', m.pw))) return json(401, { error: 'মোবাইল/ইমেইল বা পাসওয়ার্ড ভুল।' });
       if (m.blocked) return json(403, { error: 'আপনার অ্যাকাউন্ট বন্ধ করা হয়েছে।' });
+      const ch = await makeChallenge(db, { type: 'login', memberId: m.id });
+      await save();
+      return json(200, ch);
+    }
+    if (p === '/api/login/verify' && request.method === 'POST') {
+      const v = await verifyChallenge(db, b.challengeId, b.code, 'login');
+      if (v.error) { await save(); return json(v.status, { error: v.error }); }
+      const m = db.members.find(x => x.id === v.pending.memberId);
+      if (!m) { await save(); return json(401, { error: 'অ্যাকাউন্ট পাওয়া যায়নি। আবার লগইন করুন।' }); }
+      if (m.blocked) { await save(); return json(403, { error: 'আপনার অ্যাকাউন্ট বন্ধ করা হয়েছে।' }); }
       const t = token(); db.sessions[t] = { role: 'member', id: m.id }; await save();
       return json(200, { token: t, member: publicMember(m) });
+    }
+    // Old direct endpoints no longer bypass the code step.
+    if ((p === '/api/signup' || p === '/api/login') && request.method === 'POST') {
+      return json(400, { error: 'আগে মোবাইল নম্বর দিন, স্ক্রিনে কোড দেখাবে — সেই কোড বসিয়ে ঢুকুন।' });
     }
     if (p === '/api/logout' && request.method === 'POST') { delete db.sessions[authToken]; await save(); return json(200, { ok: true }); }
     if (p === '/api/me') {
