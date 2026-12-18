@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>আলাপ</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:#ece5dd;color:#111}
+header{background:#075e54;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header h1{font-size:20px;margin:0}header button{background:none;border:0;color:#fff;font-size:15px;cursor:pointer}
+.wrap{max-width:640px;margin:0 auto;padding:12px}
+.card{background:#fff;border-radius:10px;padding:16px;margin:12px 0;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+input,select{width:100%;padding:11px;margin:6px 0;border:1px solid #ccc;border-radius:8px;font-size:16px}
+.btn{background:#25d366;color:#fff;border:0;padding:12px 18px;border-radius:24px;font-size:16px;cursor:pointer;width:100%;margin:8px 0}
+.btn2{background:#075e54}.btnGray{background:#8696a0}.err{color:#c00;min-height:20px}
+.tabs{display:flex;background:#075e54;color:#fff;position:sticky;top:49px;z-index:5}
+.tabs button{flex:1;background:none;border:0;color:#cfe8e2;padding:11px;font-size:16px;cursor:pointer;border-bottom:3px solid transparent}
+.tabs button.on{color:#fff;border-bottom-color:#fff;font-weight:700}
+.chatRow{display:flex;gap:12px;align-items:center;background:#fff;padding:12px;border-bottom:1px solid #eee;cursor:pointer}
+.avatar{width:48px;height:48px;border-radius:50%;background:#25d366;color:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;flex:none}
+.avatar.grp{background:#128c7e}.grow{flex:1;min-width:0}.name{font-weight:600}.last{color:#667781;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:14px}
+.badge{background:#25d366;color:#fff;border-radius:50%;min-width:22px;height:22px;display:inline-flex;align-items:center;justify-content:center;font-size:12px;padding:0 5px}
+#chatView{display:none;flex-direction:column;height:calc(100dvh - 49px)}
+#msgs{flex:1;overflow-y:auto;padding:12px;background:#ece5dd}
+.bubble{max-width:78%;padding:8px 11px;border-radius:9px;margin:5px 0;box-shadow:0 1px 1px rgba(0,0,0,.12);clear:both;word-wrap:break-word}
+.me{background:#dcf8c6;float:right}.them{background:#fff;float:left}
+.bubble small{display:block;color:#667781;font-size:11px;text-align:right;margin-top:3px}
+.bubble .sender{color:#128c7e;font-weight:700;font-size:13px}
+#sendBar{display:flex;gap:8px;padding:8px;background:#f0f0f0;align-items:center}
+#sendBar input{flex:1;border-radius:24px;margin:0}#sendBar button{background:#25d366;color:#fff;border:0;width:46px;height:46px;border-radius:50%;font-size:19px;cursor:pointer;flex:none}
+#chatHead{background:#075e54;color:#fff;padding:10px 14px;display:flex;align-items:center;gap:12px}
+#chatHead button{background:none;border:0;color:#fff;font-size:20px;cursor:pointer}
+.statusRow{background:#fff;padding:12px;border-bottom:1px solid #eee;display:flex;gap:12px;align-items:center}
+.ring{border:3px solid #25d366}
+#callScreen{display:none;position:fixed;inset:0;background:#0b141a;color:#fff;z-index:50;text-align:center;padding:30px 16px}
+#callScreen video{width:100%;max-height:55dvh;background:#000;border-radius:12px}
+#localVideo{width:110px!important;position:absolute;right:16px;top:16px;border:2px solid #fff}
+.callBtns{display:flex;gap:18px;justify-content:center;margin-top:22px}
+.callBtns button{width:62px;height:62px;border-radius:50%;border:0;font-size:24px;cursor:pointer;color:#fff}
+.endBtn{background:#ea0038}.okBtn{background:#25d366}.grayBtn{background:#3b4a54}
+.small{font-size:13px;color:#667781}.del{background:#ea0038;color:#fff;border:0;border-radius:6px;padding:5px 10px;cursor:pointer}
+.codeBox{background:#e7ffdb;border:2px dashed #25d366;border-radius:10px;padding:14px;margin:10px 0;text-align:center}
+.codeBox .code{font-size:36px;font-weight:800;letter-spacing:8px;color:#075e54;margin:6px 0}
+.codeBox input{text-align:center;font-size:22px;letter-spacing:6px}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px;border-bottom:1px solid #eee;text-align:left}
+.hidden{display:none}
+</style></head><body>
+<header><h1>আলাপ</h1><span><button id="ownerBtn">আমি মালিক — মাস্টার লগইন</button><button id="logoutBtn" class="hidden">লগআউট</button></span></header>
+
+<div id="authView" class="wrap">
+  <div class="card"><h2>লগইন করুন</h2>
+    <div id="liForm">
+      <input id="liId" placeholder="মোবাইল নম্বর / ইমেইল"><input id="liPw" type="password" placeholder="পাসওয়ার্ড">
+      <div class="err" id="liErr"></div><button class="btn" onclick="loginStart()">কোড নিন</button>
+      <p class="small">মোবাইল নম্বর দিলে স্ক্রিনে একটা কোড দেখাবে — সেই কোড বসালেই ঢুকতে পারবেন।</p>
+    </div>
+    <div id="liCodeBox" class="codeBox hidden">
+      <div>এই কোডটি বসান:</div><div class="code" id="liShownCode"></div>
+      <input id="liCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="কোড বসান">
+      <div class="err" id="liCodeErr"></div>
+      <button class="btn" onclick="loginVerify()">কোড দিয়ে ঢুকুন</button>
+      <button class="btn btnGray" onclick="loginStart()">নতুন কোড নিন</button>
+      <button class="btn btnGray" onclick="cancelCode('li')">ফিরে যান</button>
+    </div>
+  </div>
+  <div class="card"><h2>নতুন অ্যাকাউন্ট খুলুন</h2>
+    <div id="suForm">
+      <input id="suName" placeholder="আপনার নাম"><input id="suId" placeholder="মোবাইল নম্বর / ইমেইল"><input id="suPw" type="password" placeholder="পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর)">
+      <div class="err" id="suErr"></div><button class="btn btn2" onclick="signupStart()">কোড নিন</button>
+      <p class="small">মোবাইল নম্বর দিলে স্ক্রিনে একটা কোড দেখাবে — সেই কোড বসালেই অ্যাকাউন্ট খুলে ঢুকতে পারবেন। অ্যাকাউন্ট খুললেই অন্য মেম্বারদের সঙ্গে মেসেজ, গ্রুপ চ্যাট, স্ট্যাটাস আর অডিও/ভিডিও কল করতে পারবেন।</p>
+    </div>
+    <div id="suCodeBox" class="codeBox hidden">
+      <div>এই কোডটি বসান:</div><div class="code" id="suShownCode"></div>
+      <input id="suCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="কোড বসান">
+      <div class="err" id="suCodeErr"></div>
+      <button class="btn btn2" onclick="signupVerify()">কোড দিয়ে ঢুকুন</button>
+      <button class="btn btnGray" onclick="signupStart()">নতুন কোড নিন</button>
+      <button class="btn btnGray" onclick="cancelCode('su')">ফিরে যান</button>
+    </div>
+  </div>
+</div>
+
+<div id="ownerView" class="wrap hidden">
+  <div class="card" id="ownerSetupCard"><h2>মালিকের মাস্টার পাসওয়ার্ড বসান</h2>
+    <input id="setupCode" placeholder="একবারের সেটআপ কোড"><input id="setupPw" type="password" placeholder="নতুন মাস্টার পাসওয়ার্ড (কমপক্ষে ৮ অক্ষর)">
+    <div class="err" id="setupErr"></div><button class="btn btn2" onclick="ownerSetup()">মাস্টার পাসওয়ার্ড বসান</button>
+  </div>
+  <div class="card" id="ownerLoginCard"><h2>মাস্টার লগইন</h2>
+    <input id="ownerPw" type="password" placeholder="মাস্টার পাসওয়ার্ড">
+    <div class="err" id="ownerErr"></div><button class="btn btn2" onclick="ownerLogin()">ওনার প্যানেলে ঢুকুন</button>
+  </div>
+  <button class="btn btnGray" onclick="showAuth()">ফিরে যান</button>
+</div>
+
+<div id="adminView" class="wrap hidden">
+  <div class="card"><h2>ওনার প্যানেল</h2><div id="adminCounts"></div></div>
+  <div class="card"><h3>মেম্বার</h3><div id="adminMembers"></div></div>
+  <div class="card"><h3>গ্রুপ</h3><div id="adminGroups"></div></div>
+  <div class="card"><h3>সাম্প্রতিক বার্তা</h3><div id="adminMsgs"></div></div>
+  <div class="card"><h3>স্ট্যাটাস</h3><div id="adminStatuses"></div></div>
+  <div class="card"><h3>মাস্টার পাসওয়ার্ড বদলান</h3>
+    <input id="curPw" type="password" placeholder="বর্তমান পাসওয়ার্ড"><input id="nextPw" type="password" placeholder="নতুন পাসওয়ার্ড">
+    <div class="err" id="pwErr"></div><button class="btn btn2" onclick="changePw()">বদলান</button>
+  </div>
+  <button class="btn btnGray" onclick="logout()">লগআউট</button>
+</div>
+
+<div id="mainView" class="hidden">
+  <div class="tabs">
+    <button id="tabChats" class="on" onclick="showTab('chats')">চ্যাট</button>
+    <button id="tabStatus" onclick="showTab('status')">স্ট্যাটাস</button>
+    <button id="tabCalls" onclick="showTab('calls')">কল</button>
+  </div>
+  <div id="paneChats">
+    <div class="wrap" style="padding-bottom:0"><button class="btn btn2" onclick="toggleGroupForm()">+ নতুন গ্রুপ বানান</button>
+      <div class="card hidden" id="groupForm"><input id="groupName" placeholder="গ্রুপের নাম"><div id="groupMembers"></div>
+      <div class="err" id="groupErr"></div><button class="btn" onclick="createGroup()">গ্রুপ তৈরি করুন</button></div>
+    </div>
+    <div id="chatList" class="wrap" style="padding-top:0"></div>
+  </div>
+  <div id="paneStatus" class="hidden"><div class="wrap">
+    <div class="card"><h3>আমার স্ট্যাটাস দিন</h3><input id="statusText" placeholder="কী ভাবছেন?"><button class="btn" onclick="postStatus()">স্ট্যাটাস দিন</button></div>
+    <div id="statusList"></div>
+  </div></div>
+  <div id="paneCalls" class="hidden"><div class="wrap"><div id="callHistory"></div></div></div>
+</div>
+
+<div id="chatView">
+  <div id="chatHead"><button onclick="closeChat()">←</button><div class="grow"><div class="name" id="chatTitle"></div><div class="small" style="color:#cfe8e2" id="chatSub"></div></div>
+    <button id="audioCallBtn" title="অডিও কল">📞</button><button id="videoCallBtn" title="ভিডিও কল">🎥</button></div>
+  <div id="msgs"></div>
+  <div id="sendBar"><input id="msgInput" placeholder="বার্তা লিখুন" onkeydown="if(event.key==='Enter')sendMsg()"><button onclick="sendMsg()">➤</button></div>
+</div>
+
+<div id="callScreen">
+  <h2 id="callName"></h2><p id="callState"></p>
+  <video id="remoteVideo" autoplay playsinline></video>
+  <video id="localVideo" autoplay playsinline muted></video>
+  <div class="callBtns">
+    <button class="grayBtn" id="muteBtn" onclick="toggleMute()" title="মিউট">🎤</button>
+    <button class="okBtn hidden" id="acceptBtn" onclick="acceptCall()" title="ধরুন">📞</button>
+    <button class="endBtn" onclick="hangUp()" title="কল শেষ করুন">📞</button>
+  </div>
+</div>
+
+<script>
+let token=localStorage.getItem('alapToken')||'', me=null, currentChat=null, pollTimer=null, callPollTimer=null;
+let pc=null, localStream=null, activeCall=null, seenCandidates=0, callTimer=null, callStartedAt=0;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function api(path,method='GET',body){
+  const r=await fetch(path,{method,headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:body?JSON.stringify(body):undefined});
+  const d=await r.json().catch(()=>({})); if(!r.ok) throw new Error(d.error||'সমস্যা হয়েছে'); return d;
+}
+function show(view){
+  ['authView','ownerView','adminView','mainView'].forEach(v=>$(v).classList.toggle('hidden',v!==view));
+  $('logoutBtn').classList.toggle('hidden',!(view==='mainView'||view==='adminView'));
+  if(view!=='mainView'){$('chatView').style.display='none';}
+}
+function showAuth(){show('authView')}
+let pendingSignup=null, pendingLogin=null;
+function showCode(prefix,challenge){
+  $(prefix+'Form').classList.add('hidden');
+  $(prefix+'CodeBox').classList.remove('hidden');
+  $(prefix+'ShownCode').textContent=challenge.code;
+  $(prefix+'Code').value='';$(prefix+'CodeErr').textContent='';
+  $(prefix+'Code').focus();
+}
+function cancelCode(prefix){
+  if(prefix==='su')pendingSignup=null;else pendingLogin=null;
+  $(prefix+'CodeBox').classList.add('hidden');
+  $(prefix+'Form').classList.remove('hidden');
+}
+async function signupStart(){try{
+  const d=await api('/api/signup/start','POST',{name:$('suName').value,identifier:$('suId').value,password:$('suPw').value});
+  pendingSignup=d.challengeId;$('suErr').textContent='';showCode('su',d);
+}catch(e){$('suErr').textContent=e.message;$('suCodeErr').textContent=e.message}}
+async function signupVerify(){try{
+  const d=await api('/api/signup/verify','POST',{challengeId:pendingSignup,code:$('suCode').value.trim()});
+  pendingSignup=null;token=d.token;localStorage.setItem('alapToken',token);me=d.member;cancelCode('su');enterMain();
+}catch(e){$('suCodeErr').textContent=e.message}}
+async function loginStart(){try{
+  const d=await api('/api/login/start','POST',{identifier:$('liId').value,password:$('liPw').value});
+  pendingLogin=d.challengeId;$('liErr').textContent='';showCode('li',d);
+}catch(e){$('liErr').textContent=e.message;$('liCodeErr').textContent=e.message}}
+async function loginVerify(){try{
+  const d=await api('/api/login/verify','POST',{challengeId:pendingLogin,code:$('liCode').value.trim()});
+  pendingLogin=null;token=d.token;localStorage.setItem('alapToken',token);me=d.member;cancelCode('li');enterMain();
+}catch(e){$('liCodeErr').textContent=e.message}}
+$('liCode').addEventListener('keydown',e=>{if(e.key==='Enter')loginVerify()});
+$('suCode').addEventListener('keydown',e=>{if(e.key==='Enter')signupVerify()});
+async function logout(){try{await api('/api/logout','POST',{})}catch(e){} token='';me=null;localStorage.removeItem('alapToken');stopPolling();showAuth();}
+$('logoutBtn').onclick=logout;
+$('ownerBtn').onclick=async()=>{show('ownerView');try{const s=await api('/api/owner/status');$('ownerSetupCard').classList.toggle('hidden',s.setupDone);$('ownerLoginCard').classList.toggle('hidden',!s.setupDone);}catch(e){}};
+async function ownerSetup(){try{const d=await api('/api/owner/setup','POST',{setupCode:$('setupCode').value,password:$('setupPw').value});token=d.token;localStorage.setItem('alapToken',token);enterAdmin();}catch(e){$('setupErr').textContent=e.message}}
+async function ownerLogin(){try{const d=await api('/api/owner/login','POST',{password:$('ownerPw').value});token=d.token;localStorage.setItem('alapToken',token);enterAdmin();}catch(e){$('ownerErr').textContent=e.message}}
+async function enterAdmin(){show('adminView');const d=await api('/api/admin/data');
+  $('adminCounts').innerHTML=`মেম্বার: ${d.counts.members} · বার্তা: ${d.counts.messages} · গ্রুপ: ${d.counts.groups} · স্ট্যাটাস: ${d.counts.statuses} · কল: ${d.counts.calls}`;
+  $('adminMembers').innerHTML=d.members.map(m=>`<div class="chatRow"><div class="grow"><div class="name">${esc(m.name)}${m.blocked?' (বন্ধ)':''}</div><div class="last">${esc(m.identifier)}</div></div>
+    <button class="del" onclick="adminAct('block-member','${m.id}')">${m.blocked?'চালু করুন':'বন্ধ করুন'}</button>
+    <button class="del" onclick="adminAct('delete-member','${m.id}')">মুছুন</button></div>`).join('')||'কোনো মেম্বার নেই';
+  $('adminGroups').innerHTML=d.groups.map(g=>`<div class="chatRow"><div class="grow"><div class="name">${esc(g.name)}</div><div class="last">${g.memberCount} জন মেম্বার</div></div>
+    <button class="del" onclick="adminAct('delete-group','${g.id}')">মুছুন</button></div>`).join('')||'কোনো গ্রুপ নেই';
+  $('adminMsgs').innerHTML=d.messages.map(m=>`<div class="chatRow"><div class="grow"><div class="name">${esc(m.fromName)} → ${esc(m.toName)}</div><div class="last">${esc(m.text)}</div></div>
+    <button class="del" onclick="adminAct('delete-message','${m.id}')">মুছুন</button></div>`).join('')||'কোনো বার্তা নেই';
+  $('adminStatuses').innerHTML=d.statuses.map(s=>`<div class="chatRow"><div class="grow"><div class="name">${esc(s.authorName)}</div><div class="last">${esc(s.text)}</div></div>
+    <button class="del" onclick="adminAct('delete-status','${s.id}')">মুছুন</button></div>`).join('')||'কোনো স্ট্যাটাস নেই';
+}
+async function adminAct(act,id){await api('/api/admin/'+act,'POST',{id});enterAdmin();}
+async function changePw(){try{await api('/api/admin/change-password','POST',{current:$('curPw').value,next:$('nextPw').value});$('pwErr').textContent='পাসওয়ার্ড বদলানো হয়েছে।';}catch(e){$('pwErr').textContent=e.message}}
+
+function enterMain(){show('mainView');loadChats();loadStatuses();pollCalls();stopPolling();
+  pollTimer=setInterval(()=>{if(currentChat)loadMsgs();else loadChats();},4000);
+  callPollTimer=setInterval(pollCalls,3000);}
+function stopPolling(){if(pollTimer)clearInterval(pollTimer);if(callPollTimer)clearInterval(callPollTimer);}
+function showTab(t){['chats','status','calls'].forEach(x=>{$('pane'+x[0].toUpperCase()+x.slice(1)).classList.toggle('hidden',x!==t);$('tab'+x[0].toUpperCase()+x.slice(1)).classList.toggle('on',x===t);});
+  if(t==='status')loadStatuses(); if(t==='calls')pollCalls();}
+const initial=n=>esc((n||'?').trim()[0]||'?');
+async function loadChats(){try{const d=await api('/api/chats');
+  $('chatList').innerHTML=d.chats.length?d.chats.map(c=>`<div class="chatRow" onclick='openChat(${JSON.stringify(c)})'>
+    <div class="avatar ${c.type==='group'?'grp':''}">${c.type==='group'?'👥':initial(c.name)}</div>
+    <div class="grow"><div class="name">${esc(c.name)}${c.type==='group'?' <span class="small">('+c.memberCount+' জন)</span>':''}</div>
+    <div class="last">${esc(c.lastText||'কথা শুরু করুন')}</div></div>
+    ${c.unread?`<span class="badge">${c.unread}</span>`:''}</div>`).join('')
+    :'<div class="card">এখনো অন্য কোনো মেম্বার নেই। বন্ধুদের এই অ্যাপের লিংক পাঠান, তারা অ্যাকাউন্ট খুললেই এখানে দেখা যাবে।</div>';
+}catch(e){}}
+async function toggleGroupForm(){$('groupForm').classList.toggle('hidden');
+  const d=await api('/api/members');
+  $('groupMembers').innerHTML=d.members.map(m=>`<label style="display:block;padding:6px 0"><input type="checkbox" class="grpMember" value="${m.id}" style="width:auto"> ${esc(m.name)}</label>`).join('')||'অন্য মেম্বার নেই';}
+async function createGroup(){try{const ids=[...document.querySelectorAll('.grpMember:checked')].map(x=>x.value);
+  await api('/api/groups','POST',{name:$('groupName').value,memberIds:ids});$('groupForm').classList.add('hidden');loadChats();}catch(e){$('groupErr').textContent=e.message}}
+function openChat(c){currentChat=c;$('mainView').classList.add('hidden');$('chatView').style.display='flex';
+  $('chatTitle').textContent=c.name;$('chatSub').textContent=c.type==='group'?c.memberCount+' জন মেম্বার':'';
+  $('audioCallBtn').style.display=c.type==='group'?'none':'';$('videoCallBtn').style.display=c.type==='group'?'none':'';
+  loadMsgs();}
+function closeChat(){currentChat=null;$('chatView').style.display='none';$('mainView').classList.remove('hidden');loadChats();}
+async function loadMsgs(){if(!currentChat)return;try{
+  const q=currentChat.type==='group'?'group='+currentChat.id:'with='+currentChat.id;
+  const d=await api('/api/messages?'+q);
+  $('msgs').innerHTML=d.messages.map(m=>`<div class="bubble ${m.from===me.id?'me':'them'}">
+    ${currentChat.type==='group'&&m.from!==me.id?`<span class="sender">${esc(m.fromName)}</span><br>`:''}${esc(m.text)}
+    <small>${new Date(m.createdAt).toLocaleTimeString('bn-BD',{hour:'numeric',minute:'2-digit'})}${m.from===me.id?(m.read||(m.readBy&&m.readBy.length>1)?' ✓✓':' ✓'):''}</small></div>`).join('');
+  $('msgs').scrollTop=$('msgs').scrollHeight;
+}catch(e){}}
+async function sendMsg(){const t=$('msgInput').value.trim();if(!t||!currentChat)return;$('msgInput').value='';
+  try{await api('/api/messages','POST',currentChat.type==='group'?{groupId:currentChat.id,text:t}:{to:currentChat.id,text:t});loadMsgs();}catch(e){alert(e.message)}}
+async function loadStatuses(){try{const d=await api('/api/statuses');
+  $('statusList').innerHTML=d.statuses.length?d.statuses.map(s=>`<div class="statusRow"><div class="avatar ring">${initial(s.authorName)}</div>
+    <div class="grow"><div class="name">${esc(s.authorName)}${s.mine?' (আমি)':''}</div><div>${esc(s.text)}</div>
+    <div class="small">${new Date(s.createdAt).toLocaleString('bn-BD')}</div></div></div>`).join(''):'<div class="card">কোনো স্ট্যাটাস নেই।</div>';
+}catch(e){}}
+async function postStatus(){const t=$('statusText').value.trim();if(!t)return;$('statusText').value='';
+  try{await api('/api/statuses','POST',{text:t});loadStatuses();}catch(e){alert(e.message)}}
+
+// --- WebRTC calls with polling signaling ---
+const RTC_CONFIG={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+async function getMedia(kind){localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:kind==='video'});
+  $('localVideo').srcObject=localStream;$('localVideo').style.display=kind==='video'?'':'none';}
+function makePc(callId){pc=new RTCPeerConnection(RTC_CONFIG);
+  localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
+  pc.ontrack=e=>{$('remoteVideo').srcObject=e.streams[0];};
+  pc.onicecandidate=e=>{if(e.candidate)api('/api/call/candidate','POST',{callId,candidate:e.candidate}).catch(()=>{});};
+  return pc;}
+function showCall(name,state,incoming){$('callScreen').style.display='block';$('callName').textContent=name;$('callState').textContent=state;
+  $('acceptBtn').classList.toggle('hidden',!incoming);}
+function cleanupCall(){if(pc){pc.close();pc=null;}if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
+  activeCall=null;seenCandidates=0;if(callTimer)clearInterval(callTimer);$('callScreen').style.display='none';}
+async function startCall(kind){if(!currentChat||currentChat.type==='group')return;
+  try{await getMedia(kind);}catch(e){alert('মাইক্রোফোন/ক্যামেরার অনুমতি লাগবে।');return;}
+  showCall(currentChat.name,'কল যাচ্ছে…',false);
+  const buffered=[];makePc('pending');
+  pc.onicecandidate=e=>{if(e.candidate)buffered.push(e.candidate);};
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+  const d=await api('/api/call/start','POST',{to:currentChat.id,kind,offer});
+  activeCall={id:d.callId,kind,otherName:currentChat.name,outgoing:true};
+  for(const cand of buffered){try{await api('/api/call/candidate','POST',{callId:d.callId,candidate:cand});}catch(e){}}
+  pc.onicecandidate=e=>{if(e.candidate)api('/api/call/candidate','POST',{callId:d.callId,candidate:e.candidate}).catch(()=>{});};}
+$('audioCallBtn').onclick=()=>startCall('audio');
+$('videoCallBtn').onclick=()=>startCall('video');
+async function acceptCall(){if(!activeCall||!activeCall.offer)return;
+  try{await getMedia(activeCall.kind);}catch(e){alert('মাইক্রোফোন/ক্যামেরার অনুমতি লাগবে।');return;}
+  makePc(activeCall.id);
+  await pc.setRemoteDescription(activeCall.offer);
+  const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+  await api('/api/call/answer','POST',{callId:activeCall.id,answer});
+  $('acceptBtn').classList.add('hidden');$('callState').textContent='কথা চলছে…';startCallTimer();}
+async function hangUp(){if(activeCall){try{await api(activeCall.incoming&&!pc?'/api/call/decline':'/api/call/end','POST',{callId:activeCall.id});}catch(e){}}cleanupCall();}
+function toggleMute(){if(localStream){const t=localStream.getAudioTracks()[0];if(t)t.enabled=!t.enabled;$('muteBtn').textContent=t&&t.enabled?'🎤':'🔇';}}
+function startCallTimer(){callStartedAt=Date.now();if(callTimer)clearInterval(callTimer);
+  callTimer=setInterval(()=>{const s=Math.floor((Date.now()-callStartedAt)/1000);
+    $('callState').textContent='কথা চলছে '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');},1000);}
+async function pollCalls(){if(!me)return;try{const d=await api('/api/call/poll');
+  $('callHistory').innerHTML=d.history.length?d.history.map(c=>`<div class="statusRow"><div class="avatar">${c.kind==='video'?'🎥':'📞'}</div>
+    <div class="grow"><div class="name">${esc(c.otherName)}</div><div class="small">${c.outgoing?'আউটগোয়িং':'ইনকামিং'} · ${c.status==='active'?'চলছে':c.status==='ringing'?'রিং হচ্ছে':c.status==='declined'?'প্রত্যাখ্যাত':'শেষ'} · ${new Date(c.createdAt).toLocaleString('bn-BD')}</div></div></div>`).join('')
+    :'<div class="card">কোনো কল নেই। চ্যাট খুলে 📞 বা 🎥 চাপলেই কল যাবে।</div>';
+  const c=d.active[0];
+  if(c&&c.incoming&&c.status==='ringing'&&!activeCall){
+    activeCall={id:c.id,kind:c.kind,offer:c.offer,incoming:true,otherName:c.fromName};
+    showCall(c.fromName,(c.kind==='video'?'ভিডিও':'অডিও')+' কল আসছে…',true);
+  }
+  if(activeCall){
+    const cur=d.active.find(x=>x.id===activeCall.id);
+    if(!cur){cleanupCall();return;}
+    if(activeCall.outgoing&&cur.answer&&pc&&!pc.currentRemoteDescription){
+      await pc.setRemoteDescription(cur.answer);$('callState').textContent='কথা চলছে…';startCallTimer();}
+    if(pc&&cur.candidates){
+      const theirs=cur.candidates.filter(x=>x.from!==me.id);
+      for(let i=seenCandidates;i<theirs.length;i++){try{await pc.addIceCandidate(theirs[i].candidate);}catch(e){}}
+      seenCandidates=theirs.length;
+    }
+  }
+}catch(e){}}
+
+// restore session
+(async()=>{if(!token){showAuth();return;}
+  try{const d=await api('/api/me');if(d.role==='owner')enterAdmin();else{me=d.member;enterMain();}}
+  catch(e){token='';localStorage.removeItem('alapToken');showAuth();}})();
+</script></body></html>
